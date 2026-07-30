@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Models\Content;
 use App\Models\Post;
 use App\Models\SocialAccount;
+use App\Services\Meta\MetaPublisher;
 use App\Services\UsageService;
 use App\Support\ModulePresenter;
 use Illuminate\Http\JsonResponse;
@@ -36,7 +37,7 @@ class MayaController extends ApiController
 
     public function redirect(Request $request, string $provider): JsonResponse
     {
-        abort_unless(in_array($provider, ['instagram', 'tiktok'], true), 404);
+        abort_unless(in_array($provider, ['facebook', 'instagram', 'tiktok'], true), 404);
         $frontend = rtrim(config('app.frontend_url'), '/');
 
         return $this->data(['url' => $frontend.'/maya/connect?mock_connect='.$provider]);
@@ -44,7 +45,7 @@ class MayaController extends ApiController
 
     public function confirm(Request $request): JsonResponse
     {
-        $validated = $request->validate(['provider' => ['required', 'in:instagram,tiktok']]);
+        $validated = $request->validate(['provider' => ['required', 'in:facebook,instagram,tiktok']]);
         $provider = $validated['provider'];
         $account = SocialAccount::firstOrCreate(
             [
@@ -82,7 +83,7 @@ class MayaController extends ApiController
         return $this->data($query->limit($limit)->get()->map(fn ($post) => ModulePresenter::post($post)));
     }
 
-    public function createPost(Request $request, UsageService $usage): JsonResponse
+    public function createPost(Request $request, UsageService $usage, MetaPublisher $publisher): JsonResponse
     {
         $validated = $request->validate([
             'caption' => ['nullable', 'string', 'max:10000'],
@@ -110,12 +111,15 @@ class MayaController extends ApiController
             'tenant_id' => $tenant->id, 'user_id' => $request->user()->id,
             'content_id' => $content->id, 'platform_account_ids' => $validated['platforms'],
             'scheduled_at' => $isNow ? now() : $validated['scheduled_at'],
-            'actual_published_at' => $isNow ? now() : null,
-            'status' => $isNow ? 'completed' : 'scheduled',
-            'provider_publication_id' => $isNow ? 'dev-'.Str::ulid() : null,
+            'actual_published_at' => null,
+            'status' => $isNow ? 'processing' : 'scheduled',
+            'provider_publication_id' => null,
         ]);
+        if ($isNow) {
+            $this->publish($post, $publisher);
+        }
 
-        return $this->data(ModulePresenter::post($post), 201);
+        return $this->data(ModulePresenter::post($post->fresh()), 201);
     }
 
     public function updatePost(Request $request, Post $post): JsonResponse
@@ -150,14 +154,12 @@ class MayaController extends ApiController
         return $this->message('Post cancelled.');
     }
 
-    public function retryPost(Request $request, Post $post): JsonResponse
+    public function retryPost(Request $request, Post $post, MetaPublisher $publisher): JsonResponse
     {
         $this->authorizePost($request, $post);
         abort_unless($post->status === 'failed', 409, 'Only failed posts can be retried.');
-        $post->update([
-            'status' => 'completed', 'actual_published_at' => now(),
-            'provider_publication_id' => 'dev-'.Str::ulid(), 'error_message' => null,
-        ]);
+        $post->update(['status' => 'processing', 'error_message' => null]);
+        $this->publish($post, $publisher);
 
         return $this->data(ModulePresenter::post($post->fresh()));
     }
@@ -225,6 +227,26 @@ class MayaController extends ApiController
     private function authorizePost(Request $request, Post $post): void
     {
         abort_unless($post->tenant_id === $this->tenantId($request), 404);
+    }
+
+    private function publish(Post $post, MetaPublisher $publisher): void
+    {
+        try {
+            $publicationIds = $publisher->publish($post);
+            $post->update([
+                'status' => 'completed',
+                'actual_published_at' => now(),
+                'provider_publication_id' => json_encode($publicationIds, JSON_THROW_ON_ERROR),
+                'error_message' => null,
+            ]);
+        } catch (\Throwable $exception) {
+            report($exception);
+            $post->update([
+                'status' => 'failed',
+                'actual_published_at' => null,
+                'error_message' => Str::limit($exception->getMessage(), 2000),
+            ]);
+        }
     }
 
     private function tenantId(Request $request): string

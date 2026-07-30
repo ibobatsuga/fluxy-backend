@@ -8,13 +8,13 @@ Backend REST API untuk Fluxy.id, dibangun dengan Laravel, PostgreSQL-ready, Sanc
 - SaaS core: tenant, future-ready tenant membership, approval, subscription, usage limit, notification, audit log.
 - Admin: tenant lifecycle, aggregate usage, activity log, default limits, encrypted platform credentials, Kai device approval.
 - Pixel: upload, gallery, content CRUD, caption, dan produksi gambar melalui Cloudflare Workers AI FLUX.
-- Maya: development social connection, post now/schedule, edit/cancel/retry, bulk stories, queue slots.
+- Maya: sinkronisasi akun Meta, publikasi Facebook/Instagram now/schedule, edit/cancel/retry, bulk stories, queue slots.
 - Echo: persisted metric aggregation, content performance, export contract.
-- Kai: device request, groups, broadcast, chatbot settings, CSV sync state, conversations, resume, logs.
+- Kai: webhook dan balasan lead WhatsApp/Facebook/Instagram, device request, broadcast development, chatbot settings, CSV sync state, conversations, resume, logs.
 
-Provider Meta, TikTok, WhatsApp, report generation, dan CSV product ingestion masih memakai development behavior dan harus dipasang melalui adapter tanpa mengubah kontrak frontend.
+Provider TikTok, broadcast WhatsApp, report generation, dan CSV product ingestion masih memakai development behavior dan harus dipasang melalui adapter tanpa mengubah kontrak frontend.
 
-Strategi provider Maya: Instagram melalui Zernio dan TikTok langsung melalui API resmi TikTok. Pemisahan per-platform ini menjaga domain dan kontrak frontend tetap netral terhadap provider.
+Facebook dan Instagram memakai Meta Graph API resmi. TikTok masih memakai development behavior. Pemisahan per-platform ini menjaga domain dan kontrak frontend tetap netral terhadap provider.
 
 ## Menjalankan lokal
 
@@ -45,6 +45,19 @@ CLOUDFLARE_IMAGE_STEPS=4
 ```
 
 Gunakan API token khusus dengan permission Account `Workers AI - Read` dan `Workers AI - Edit`. Token hanya disimpan di backend dan tidak pernah dikirim ke frontend.
+
+Meta Graph API:
+
+```env
+META_GRAPH_VERSION=v24.0
+META_APP_ID=
+META_APP_SECRET=
+META_BUSINESS_ID=
+META_SYSTEM_USER_TOKEN=
+META_WEBHOOK_VERIFY_TOKEN=
+```
+
+Panduan konfigurasi, webhook, publishing, dan batas SaaS multi-tenant tersedia di [docs/META_INTEGRATION.md](docs/META_INTEGRATION.md).
 
 Akun development dari seeder:
 

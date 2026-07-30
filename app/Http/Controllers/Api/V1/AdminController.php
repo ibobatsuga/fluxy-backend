@@ -208,6 +208,9 @@ class AdminController extends ApiController
         $validated = $request->validate([
             'meta_app_id' => ['sometimes', 'string', 'max:500'],
             'meta_app_secret' => ['sometimes', 'string', 'max:2000'],
+            'meta_business_id' => ['sometimes', 'string', 'max:500'],
+            'meta_system_user_token' => ['sometimes', 'string', 'max:10000'],
+            'meta_webhook_verify_token' => ['sometimes', 'string', 'min:16', 'max:500'],
             'tiktok_app_id' => ['sometimes', 'string', 'max:500'],
             'tiktok_app_secret' => ['sometimes', 'string', 'max:2000'],
             'ai_image_api_key' => ['sometimes', 'string', 'max:2000'],
@@ -241,6 +244,9 @@ class AdminController extends ApiController
         return [
             'meta_app_id' => $values['meta_app_id']->value ?? null,
             'meta_app_secret_masked' => $secret('meta_app_secret'),
+            'meta_business_id' => $values['meta_business_id']->value ?? null,
+            'meta_system_user_token_masked' => $secret('meta_system_user_token'),
+            'meta_webhook_verify_token_masked' => $secret('meta_webhook_verify_token'),
             'tiktok_app_id' => $values['tiktok_app_id']->value ?? null,
             'tiktok_app_secret_masked' => $secret('tiktok_app_secret'),
             'ai_image_api_key_masked' => $secret('ai_image_api_key'),

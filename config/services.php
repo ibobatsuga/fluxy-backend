@@ -2,8 +2,25 @@
 
 return [
 
+    'meta' => [
+        'graph_url' => env('META_GRAPH_URL', 'https://graph.facebook.com'),
+        'graph_version' => env('META_GRAPH_VERSION', 'v24.0'),
+        'app_id' => env('META_APP_ID', ''),
+        'app_secret' => env('META_APP_SECRET', ''),
+        'business_id' => env('META_BUSINESS_ID', ''),
+        'system_user_token' => env('META_SYSTEM_USER_TOKEN', ''),
+        'webhook_verify_token' => env('META_WEBHOOK_VERIFY_TOKEN', ''),
+        'timeout' => (int) env('META_HTTP_TIMEOUT', 30),
+        'publish_status_attempts' => (int) env('META_PUBLISH_STATUS_ATTEMPTS', 10),
+        'publish_status_delay_ms' => (int) env('META_PUBLISH_STATUS_DELAY_MS', 1000),
+    ],
+
     'pixel' => [
-        'provider' => env('PIXEL_IMAGE_PROVIDER', 'fake'),
+        'provider' => env('PIXEL_IMAGE_PROVIDER', 'gemini'),
+        'gemini' => [
+            'api_key' => env('GEMINI_API_KEY', ''),
+            'model' => env('GEMINI_MODEL', 'gemini-flash-latest'),
+        ],
         'cloudflare' => [
             'account_id' => env('CLOUDFLARE_ACCOUNT_ID', ''),
             'token' => env('CLOUDFLARE_AI_TOKEN', ''),

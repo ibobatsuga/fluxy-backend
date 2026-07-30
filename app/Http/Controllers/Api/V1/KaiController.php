@@ -8,6 +8,10 @@ use App\Models\KaiConversation;
 use App\Models\KaiDevice;
 use App\Models\KaiGroup;
 use App\Models\KaiLog;
+use App\Models\SocialAccount;
+use App\Services\Kai\WhatsAppQrGatewayService;
+use App\Services\Meta\MetaMessagingApi;
+use App\Services\Meta\WhatsAppCloudApi;
 use App\Services\UsageService;
 use App\Support\ModulePresenter;
 use Illuminate\Http\JsonResponse;
@@ -23,16 +27,67 @@ class KaiController extends ApiController
         return $this->data(ModulePresenter::kaiDevice($device));
     }
 
-    public function requestDevice(Request $request): JsonResponse
+    public function generateQr(Request $request, WhatsAppQrGatewayService $qrService): JsonResponse
     {
         $validated = $request->validate([
             'wa_number' => ['required', 'regex:/^[0-9]{8,20}$/'],
             'business_name' => ['required', 'string', 'max:160'],
         ]);
-        KaiDevice::where('tenant_id', $this->tenantId($request))->where('status', 'pending')->delete();
-        $device = KaiDevice::create($validated + [
-            'tenant_id' => $this->tenantId($request), 'user_id' => $request->user()->id, 'status' => 'pending',
+
+        $tenant = $request->user()->currentTenant;
+        $device = $qrService->generateQr($tenant, $request->user(), $validated['wa_number'], $validated['business_name']);
+
+        return $this->data(ModulePresenter::kaiDevice($device), 201);
+    }
+
+    public function qrStatus(Request $request, WhatsAppQrGatewayService $qrService): JsonResponse
+    {
+        $tenant = $request->user()->currentTenant;
+        $device = $qrService->checkStatus($tenant);
+
+        return $this->data(ModulePresenter::kaiDevice($device));
+    }
+
+    public function simulateScan(Request $request, WhatsAppQrGatewayService $qrService): JsonResponse
+    {
+        $tenant = $request->user()->currentTenant;
+        $device = $qrService->simulateScan($tenant);
+
+        return $this->data(ModulePresenter::kaiDevice($device));
+    }
+
+    public function disconnectDevice(Request $request, WhatsAppQrGatewayService $qrService): JsonResponse
+    {
+        $tenant = $request->user()->currentTenant;
+        $qrService->disconnect($tenant);
+
+        return $this->message('WhatsApp device disconnected.');
+    }
+
+    public function gatewayWebhook(Request $request, WhatsAppQrGatewayService $qrService): JsonResponse
+    {
+        $qrService->handleGatewayWebhook($request->all());
+
+        return response()->json(['status' => 'success']);
+    }
+
+    public function requestDevice(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'wa_number' => ['required', 'regex:/^[0-9]{8,20}$/'],
+            'business_name' => ['required', 'string', 'max:160'],
+            'provider_phone_number_id' => ['nullable', 'string', 'max:255'],
+            'waba_id' => ['nullable', 'string', 'max:255'],
+            'access_token' => ['nullable', 'string'],
         ]);
+        KaiDevice::where('tenant_id', $this->tenantId($request))->where('status', 'pending')->delete();
+        $isConnected = ! empty($validated['provider_phone_number_id']) && ! empty($validated['access_token']);
+        $device = KaiDevice::create(array_merge($validated, [
+            'tenant_id' => $this->tenantId($request),
+            'user_id' => $request->user()->id,
+            'status' => $isConnected ? 'connected' : 'pending',
+            'connected_at' => $isConnected ? now() : null,
+        ]));
 
         return $this->data(ModulePresenter::kaiDevice($device), 201);
     }
@@ -170,6 +225,57 @@ class KaiController extends ApiController
         ]);
 
         return $this->data($conversation->fresh()->load('messages'));
+    }
+
+    public function sendMessage(
+        Request $request,
+        KaiConversation $conversation,
+        WhatsAppCloudApi $whatsapp,
+        MetaMessagingApi $messaging,
+    ): JsonResponse {
+        abort_unless($conversation->tenant_id === $this->tenantId($request), 404);
+        $validated = $request->validate([
+            'message' => ['required', 'string', 'max:4096'],
+        ]);
+        if (($conversation->channel ?: 'whatsapp') === 'whatsapp') {
+            $device = KaiDevice::query()
+                ->where('tenant_id', $this->tenantId($request))
+                ->when(
+                    $conversation->provider_account_id,
+                    fn ($query) => $query->where('provider_phone_number_id', $conversation->provider_account_id),
+                )
+                ->where('status', 'connected')
+                ->latest('connected_at')
+                ->firstOrFail();
+            $providerMessageId = $whatsapp->sendText($device, $conversation->wa_contact, $validated['message']);
+        } else {
+            $account = SocialAccount::query()
+                ->where('tenant_id', $this->tenantId($request))
+                ->where('provider', $conversation->channel)
+                ->where('provider_account_id', $conversation->provider_account_id)
+                ->where('is_active', true)
+                ->firstOrFail();
+            $providerMessageId = $messaging->sendText($account, $conversation->wa_contact, $validated['message']);
+        }
+        $message = $conversation->messages()->create([
+            'provider_message_id' => $providerMessageId,
+            'sender' => 'admin',
+            'message' => $validated['message'],
+        ]);
+        $conversation->update([
+            'last_message' => $validated['message'],
+            'last_message_at' => now(),
+        ]);
+        KaiLog::create([
+            'tenant_id' => $this->tenantId($request),
+            'user_id' => $request->user()->id,
+            'type' => ($conversation->channel ?: 'whatsapp').'_outbound',
+            'target' => $conversation->wa_contact,
+            'status' => 'sent',
+            'detail' => ['message_id' => $providerMessageId, 'conversation_id' => $conversation->id],
+        ]);
+
+        return $this->data($message, 201);
     }
 
     public function logs(Request $request): JsonResponse

@@ -17,6 +17,7 @@ class SocialAccount extends Model
     {
         return [
             'access_token' => 'encrypted', 'refresh_token' => 'encrypted',
+            'provider_metadata' => 'array',
             'token_expires_at' => 'datetime', 'connected_at' => 'datetime', 'is_active' => 'boolean',
         ];
     }

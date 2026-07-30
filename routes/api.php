@@ -6,6 +6,8 @@ use App\Http\Controllers\Api\V1\EchoController;
 use App\Http\Controllers\Api\V1\KaiAdminController;
 use App\Http\Controllers\Api\V1\KaiController;
 use App\Http\Controllers\Api\V1\MayaController;
+use App\Http\Controllers\Api\V1\MetaAdminController;
+use App\Http\Controllers\Api\V1\MetaWebhookController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\PixelController;
 use App\Http\Controllers\Api\V1\SettingsController;
@@ -13,9 +15,13 @@ use App\Http\Controllers\Api\V1\UsageController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
+    Route::get('meta/webhook', [MetaWebhookController::class, 'verify'])->middleware('throttle:60,1');
+    Route::post('meta/webhook', [MetaWebhookController::class, 'receive'])->middleware('throttle:300,1');
+    Route::post('kai/gateway/webhook', [KaiController::class, 'gatewayWebhook'])->middleware('throttle:300,1');
+
     Route::prefix('auth')->group(function () {
         Route::post('register', [AuthController::class, 'register'])->middleware('throttle:10,1');
-        Route::post('login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+        Route::post('login', [AuthController::class, 'login'])->middleware('throttle:10,1')->name('login');
         Route::get('google/redirect', [AuthController::class, 'googleRedirect']);
         Route::get('google/callback', [AuthController::class, 'googleCallback']);
 
@@ -66,6 +72,10 @@ Route::prefix('v1')->group(function () {
 
             Route::get('kai/device/status', [KaiController::class, 'device']);
             Route::post('kai/device/request', [KaiController::class, 'requestDevice'])->middleware('subscribed');
+            Route::post('kai/device/qr/generate', [KaiController::class, 'generateQr'])->middleware('subscribed');
+            Route::get('kai/device/qr/status', [KaiController::class, 'qrStatus']);
+            Route::post('kai/device/qr/simulate-scan', [KaiController::class, 'simulateScan'])->middleware('subscribed');
+            Route::post('kai/device/disconnect', [KaiController::class, 'disconnectDevice'])->middleware('subscribed');
             Route::get('kai/groups', [KaiController::class, 'groups']);
             Route::post('kai/groups', [KaiController::class, 'createGroup'])->middleware('subscribed');
             Route::delete('kai/groups/{group}', [KaiController::class, 'deleteGroup'])->middleware('subscribed');
@@ -78,6 +88,7 @@ Route::prefix('v1')->group(function () {
             Route::post('kai/chatbot/csv-sync', [KaiController::class, 'syncCsv'])->middleware('subscribed');
             Route::get('kai/chatbot/conversations', [KaiController::class, 'conversations']);
             Route::post('kai/chatbot/conversations/{conversation}/resume', [KaiController::class, 'resume'])->middleware('subscribed');
+            Route::post('kai/chatbot/conversations/{conversation}/messages', [KaiController::class, 'sendMessage'])->middleware('subscribed');
             Route::get('kai/logs', [KaiController::class, 'logs']);
         });
 
@@ -99,6 +110,7 @@ Route::prefix('v1')->group(function () {
             Route::put('config/limits', [AdminController::class, 'updateLimits']);
             Route::get('config/credentials', [AdminController::class, 'credentials']);
             Route::put('config/credentials', [AdminController::class, 'updateCredentials']);
+            Route::post('meta/sync', [MetaAdminController::class, 'sync'])->middleware('throttle:10,1');
         });
     });
 });

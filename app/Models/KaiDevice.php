@@ -15,6 +15,6 @@ class KaiDevice extends Model
 
     protected function casts(): array
     {
-        return ['access_token' => 'encrypted', 'connected_at' => 'datetime'];
+        return ['access_token' => 'encrypted', 'connected_at' => 'datetime', 'qr_expires_at' => 'datetime'];
     }
 }

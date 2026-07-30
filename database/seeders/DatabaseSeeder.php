@@ -47,6 +47,7 @@ class DatabaseSeeder extends Seeder
                 'name' => 'Andi Wijaya',
                 'password' => env('SEED_TENANT_PASSWORD', 'Demo12345!'),
                 'provider' => 'email',
+                'is_admin' => true,
                 'current_tenant_id' => $tenant->id,
                 'email_verified_at' => now(),
             ],
